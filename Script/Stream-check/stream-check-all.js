@@ -1,3 +1,4 @@
+
 const REQUEST_HEADERS = {
     'User-Agent':
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.61 Safari/537.36',
@@ -28,27 +29,36 @@ const ICONS = [
         icon: 'play.tv.fill',
         'icon-color': '#FF2D55',
     }
-    let [{ region, status }] = await Promise.all([testDisneyPlus()])
-    await Promise.all([check_chatgpt(),check_youtube_premium(),check_netflix()])
-        .then((result) => {
-        let disney_result = ''
-        if (status == STATUS_COMING) {
-            disney_result = 'Disney+: 即将登陆~' + region
-        } else if (status == STATUS_AVAILABLE){
-            disney_result = 'Disney+: 已解锁，区域: ' + region
-        } else if (status == STATUS_NOT_AVAILABLE) {
-            disney_result = 'Disney+: 未支持 🚫 '
-        } else if (status == STATUS_TIMEOUT) {
-            disney_result = 'Disney+: 检测超时 🚦'
-        }
-        result.push(disney_result)
-        let content = result.join('\n')
 
-        panel_result['content'] = content
-    })
+    let [{ region, status }] = await Promise.all([testDisneyPlus()])
+
+    await Promise.all([
+        check_chatgpt(),
+        check_gemini(),
+        check_youtube_premium(),
+        check_netflix()
+    ])
+        .then((result) => {
+            let disney_result = ''
+
+            if (status == STATUS_COMING) {
+                disney_result = 'Disney+: 即将登陆~' + region
+            } else if (status == STATUS_AVAILABLE) {
+                disney_result = 'Disney+: 已解锁，区域: ' + region
+            } else if (status == STATUS_NOT_AVAILABLE) {
+                disney_result = 'Disney+: 未支持 🚫 '
+            } else if (status == STATUS_TIMEOUT) {
+                disney_result = 'Disney+: 检测超时 🚦'
+            } else {
+                disney_result = 'Disney+: 检测失败，请刷新面板'
+            }
+
+            result.push(disney_result)
+            panel_result['content'] = result.join('\n')
+        })
         .finally(() => {
-        $done(panel_result)
-    })
+            $done(panel_result)
+        })
 })()
 
 async function check_chatgpt() {
@@ -58,6 +68,7 @@ async function check_chatgpt() {
                 url: 'http://chat.openai.com/cdn-cgi/trace',
                 headers: REQUEST_HEADERS,
             }
+
             $httpClient.get(option, function(error, response, data) {
                 if (error != null || response.status !== 200) {
                     reject('Error')
@@ -76,11 +87,13 @@ async function check_chatgpt() {
                 }, {})
 
                 let result = country.loc
+
                 if (result != null && result.length === 2) {
                     region = result
                 } else {
                     region = 'US'
                 }
+
                 resolve(getIcon(result, ICONS))
             })
         })
@@ -90,17 +103,100 @@ async function check_chatgpt() {
 
     await inner_check()
         .then((code) => {
-        if (code === 'Not Available') {
-            check_result += '不支持解锁'
-        } else {
-            check_result += '已解锁，区域: ' + code.toUpperCase()
-        }
-    })
+            if (code === 'Not Available') {
+                check_result += '不支持解锁'
+            } else {
+                check_result += '已解锁，区域: ' + code.toUpperCase()
+            }
+        })
         .catch((error) => {
-        check_result += '检测失败，请刷新面板'
-    })
+            check_result += '检测失败，请刷新面板'
+        })
 
     return check_result
+}
+
+// Gemini 检测
+async function check_gemini() {
+    let inner_check = () => {
+        return new Promise((resolve, reject) => {
+            let option = {
+                url: 'https://gemini.google.com/app',
+                headers: {
+                    ...REQUEST_HEADERS,
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                },
+            }
+
+            $httpClient.get(option, function(error, response, data) {
+                if (error != null || response == null) {
+                    reject('Error')
+                    return
+                }
+
+                let status = response.status
+                let body = data || ''
+                let lowerBody = body.toLowerCase()
+
+                let unavailableMessages = [
+                    "gemini isn't currently supported in your country",
+                    "gemini is currently not supported in your location",
+                    "gemini is not available in your country",
+                    "not available in your region",
+                    "not supported in your country",
+                ]
+
+                if (unavailableMessages.some(message =>
+                    lowerBody.includes(message)
+                )) {
+                    resolve('Not Available')
+                    return
+                }
+
+                if (status === 451) {
+                    resolve('Not Available')
+                    return
+                }
+
+                if (status === 403) {
+                    reject('Error')
+                    return
+                }
+
+                if (status !== 200) {
+                    reject('Error')
+                    return
+                }
+
+                if (
+                    lowerBody.includes('gemini.google.com') ||
+                    lowerBody.includes('google gemini') ||
+                    lowerBody.includes('gemini apps')
+                ) {
+                    resolve('Available')
+                    return
+                }
+
+                reject('Error')
+            })
+        })
+    }
+
+    let gemini_check_result = 'Gemini: '
+
+    await inner_check()
+        .then((code) => {
+            if (code === 'Not Available') {
+                gemini_check_result += '不支持解锁 🚫'
+            } else {
+                gemini_check_result += '已解锁'
+            }
+        })
+        .catch((error) => {
+            gemini_check_result += '检测失败，请刷新面板'
+        })
+
+    return gemini_check_result
 }
 
 async function check_youtube_premium() {
@@ -110,6 +206,7 @@ async function check_youtube_premium() {
                 url: 'https://www.youtube.com/premium',
                 headers: REQUEST_HEADERS,
             }
+
             $httpClient.get(option, function (error, response, data) {
                 if (error != null || response.status !== 200) {
                     reject('Error')
@@ -124,6 +221,7 @@ async function check_youtube_premium() {
                 let region = ''
                 let re = new RegExp('"countryCode":"(.*?)"', 'gm')
                 let result = re.exec(data)
+
                 if (result != null && result.length === 2) {
                     region = result[1].toUpperCase()
                 } else if (data.indexOf('www.google.cn') !== -1) {
@@ -131,6 +229,7 @@ async function check_youtube_premium() {
                 } else {
                     region = 'US'
                 }
+
                 resolve(getIcon(region, ICONS))
             })
         })
@@ -140,15 +239,15 @@ async function check_youtube_premium() {
 
     await inner_check()
         .then((code) => {
-        if (code === 'Not Available') {
-            youtube_check_result += '不支持解锁'
-        } else {
-            youtube_check_result += '已解锁，区域: ' + code
-        }
-    })
+            if (code === 'Not Available') {
+                youtube_check_result += '不支持解锁'
+            } else {
+                youtube_check_result += '已解锁，区域: ' + code
+            }
+        })
         .catch((error) => {
-        youtube_check_result += '检测失败，请刷新面板'
-    })
+            youtube_check_result += '检测失败，请刷新面板'
+        })
 
     return youtube_check_result
 }
@@ -160,6 +259,7 @@ async function check_netflix() {
                 url: 'https://www.netflix.com/title/' + filmId,
                 headers: REQUEST_HEADERS,
             }
+
             $httpClient.get(option, function (error, response, data) {
                 if (error != null) {
                     reject('Error')
@@ -180,12 +280,15 @@ async function check_netflix() {
                     let url = response.headers['x-originating-url']
                     let region = url.split('/')[3]
                     region = region.split('-')[0]
+
                     if (region == 'title') {
                         region = 'US'
                     }
+
                     if (region != null) {
                         region = region.toUpperCase()
                     }
+
                     resolve(getIcon(region, ICONS))
                     return
                 }
@@ -199,39 +302,48 @@ async function check_netflix() {
 
     await inner_check(81280792)
         .then((code) => {
-        if (code === 'Not Found') {
-            return inner_check(80018499)
-        }
-        netflix_check_result += '已完整解锁，区域: ' + code
-        return Promise.reject('BreakSignal')
-    })
-        .then((code) => {
-        if (code === 'Not Found') {
-            return Promise.reject('Not Available')
-        }
+            if (code === 'Not Found') {
+                return inner_check(80018499)
+            }
 
-        netflix_check_result += '仅解锁自制剧，区域: ' + code
-        return Promise.reject('BreakSignal')
-    })
+            netflix_check_result += '已完整解锁，区域: ' + code
+            return Promise.reject('BreakSignal')
+        })
+        .then((code) => {
+            if (code === 'Not Found') {
+                return Promise.reject('Not Available')
+            }
+
+            netflix_check_result += '仅解锁自制剧，区域: ' + code
+            return Promise.reject('BreakSignal')
+        })
         .catch((error) => {
-        if (error === 'BreakSignal') {
-            return
-        }
-        if (error === 'Not Available') {
-            netflix_check_result += '该节点不支持解锁'
-            return
-        }
-        netflix_check_result += '检测失败，请刷新面板'
-    })
+            if (error === 'BreakSignal') {
+                return
+            }
+
+            if (error === 'Not Available') {
+                netflix_check_result += '该节点不支持解锁'
+                return
+            }
+
+            netflix_check_result += '检测失败，请刷新面板'
+        })
 
     return netflix_check_result
 }
 
 async function testDisneyPlus() {
     try {
-        let {region, cnbl} = await Promise.race([testHomePage(), timeout(7000)])
+        let {region, cnbl} = await Promise.race([
+            testHomePage(),
+            timeout(7000)
+        ])
 
-        let { countryCode, inSupportedLocation } = await Promise.race([getLocationInfo(), timeout(7000)])
+        let { countryCode, inSupportedLocation } = await Promise.race([
+            getLocationInfo(),
+            timeout(7000)
+        ])
 
         region = countryCode ?? region
 
@@ -241,7 +353,6 @@ async function testDisneyPlus() {
 
         region = getIcon(region, ICONS)
 
-        // 即将登陆
         if (inSupportedLocation === false || inSupportedLocation === 'false') {
             return {region, status: STATUS_COMING}
         } else {
@@ -259,7 +370,6 @@ async function testDisneyPlus() {
 
         return {status: STATUS_ERROR}
     }
-
 }
 
 function getLocationInfo() {
@@ -306,6 +416,7 @@ function getLocationInfo() {
             }
 
             data = JSON.parse(data)
+
             if(data?.errors){
                 reject('Not Available')
                 return
@@ -318,6 +429,7 @@ function getLocationInfo() {
                     location: {countryCode},
                 },
             } = data?.extensions?.sdk
+
             resolve({inSupportedLocation, countryCode, accessToken})
         })
     })
@@ -338,12 +450,14 @@ function testHomePage() {
                 reject('Error')
                 return
             }
+
             if (response.status !== 200 || data.indexOf('Sorry, Disney+ is not available in your region.') !== -1) {
                 reject('Not Available')
                 return
             }
 
             let match = data.match(/Region: ([A-Za-z]{2})[\s\S]*?CNBL: ([12])/)
+
             if (!match) {
                 resolve({region: '', cnbl: ''})
                 return
@@ -351,6 +465,7 @@ function testHomePage() {
 
             let region = match[1]
             let cnbl = match[2]
+
             resolve({region, cnbl})
         })
     })
@@ -372,5 +487,6 @@ function getIcon(code, icons) {
             }
         }
     }
+
     return code
 }
