@@ -6,5 +6,8 @@
 [Header Rewrite]
 http-request ^https?:\/\/api\.revenuecat\.com\/v1\/subscribers\/\$RCAnonymousID%[^\/]+$ header-del X-RevenueCat-ETag
 
+[Body Rewrite]
+http-response-jq ^https?:\/\/api\.revenuecat\.com\/v1\/subscribers\/\$RCAnonymousID%[^\/]+$ '.subscriber += {original_application_version:"112",original_purchase_date:"2023-12-31T15:00:00Z",original_app_user_id:"$RCAnonymousID:7k3m9x2p4q8w1z6n5r0t2y4v8b3c7d1e",non_subscriptions:{"electricalcalculations.pro.lifetime":[{store_transaction_id:"849201736541928",is_sandbox:false,id:"x9_pQ7mR2vL4nK8wZ3jT6yB1",price:{amount:168,currency:"CNY"},display_name:null,original_purchase_date:"2023-12-31T18:00:00Z",purchase_date:"2023-12-31T18:00:00Z",store:"app_store"}]},other_purchases:{"electricalcalculations.pro.lifetime":{price:{amount:168,currency:"CNY"},purchase_date:"2023-12-31T18:00:00Z",display_name:null}},entitlements:{pro:{grace_period_expires_date:null,purchase_date:"2023-12-31T18:00:00Z",product_identifier:"electricalcalculations.pro.lifetime",expires_date:null}}}'
+
 [MITM]
 hostname = %APPEND% api.revenuecat.com
